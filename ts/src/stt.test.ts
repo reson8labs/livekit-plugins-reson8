@@ -299,6 +299,22 @@ describe('turn lifecycle', () => {
 });
 
 describe('updateOptions', () => {
+  it('uses the language captured when batch recognition started', async () => {
+    const client = new STT({ apiKey: 'test-key', language: 'en' });
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ text: 'hello' }));
+    try {
+      const recognition = client.recognize(frame());
+      client.updateOptions({ language: 'nl', includeConfidence: true });
+      expect((await recognition).alternatives?.[0]?.language).toBe('en');
+      expect((await client.recognize(frame())).alternatives?.[0]?.language).toBe('nl');
+      const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
+      expect(urls[0]!.searchParams.has('include_confidence')).toBe(false);
+      expect(urls[1]!.searchParams.get('include_confidence')).toBe('true');
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it('redials when options change after the URL is built but before it opens', async () => {
     const seen: string[] = [];
     let release: (() => void) | undefined;

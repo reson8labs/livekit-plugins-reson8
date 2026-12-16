@@ -276,11 +276,9 @@ export class STT extends stt.STT {
     buffer: AudioBuffer,
     abortSignal?: AbortSignal,
   ): Promise<stt.SpeechEvent> {
-    const language = this.#opts.language;
     const frame = mergeFrames(buffer);
     const opts: STTOptions = {
       ...this.#opts,
-      language,
       encoding: 'pcm_s16le',
       sampleRate: frame.sampleRate,
       channels: frame.channels,
@@ -322,7 +320,7 @@ export class STT extends stt.STT {
     return {
       type: stt.SpeechEventType.FINAL_TRANSCRIPT,
       requestId: randomUUID(),
-      alternatives: [buildSpeechData(body, { language })],
+      alternatives: [buildSpeechData(body, { language: opts.language })],
     };
   }
 }
