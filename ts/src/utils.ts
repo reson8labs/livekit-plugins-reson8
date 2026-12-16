@@ -90,8 +90,9 @@ export function buildSpeechData(
     endTime = startTimeOffset + (msg.start_ms + (msg.duration_ms ?? 0)) / 1000;
   }
 
+  const pinnedLanguage = language?.includes(',') ? '' : language;
   return {
-    language: (msg.language || language || '') as stt.SpeechData['language'],
+    language: (msg.language || pinnedLanguage || '') as stt.SpeechData['language'],
     text: msg.text ?? '',
     startTime,
     endTime,

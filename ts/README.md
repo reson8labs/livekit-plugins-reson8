@@ -7,22 +7,22 @@ A single `reson8.STT` class that adapts to how LiveKit uses it:
 
 - **Streaming** (`stream()`, used by voice agents) connects to the turn-aware
   [Turns](https://docs.reson8.dev/speech-to-text/turns/) endpoint. Reson8
-  detects conversational turn boundaries server-side: it emits a *preflight*
-  transcript (`PREFLIGHT_TRANSCRIPT` — an eager guess that the turn is over)
-  that your agent can start responding to, then confirms it as a final
-  transcript — or cancels it if the speaker keeps talking. Great for
-  low-latency voice agents.
+  sends a *preflight* transcript (`PREFLIGHT_TRANSCRIPT`) so your agent can
+  prepare a reply. If the speaker continues, a newer candidate replaces the
+  previous one. Wait for `FINAL_TRANSCRIPT` before playing the reply.
 - **Batch** (`recognize()`) transcribes
   [pre-recorded](https://docs.reson8.dev/speech-to-text/prerecorded/) audio and
   returns the full transcript.
 
 ## Model
 
-Use `rumble-2`, Reson8's latest model:
+We recommend setting `model` to `rumble-2` explicitly. Omitting it leaves
+model selection to the server.
 
 ```ts
 new reson8.STT({ model: 'rumble-2' });
 ```
+
 See [Models](https://docs.reson8.dev/speech-to-text/models/).
 
 ## Languages
@@ -64,6 +64,9 @@ const stt = new reson8.STT({
 
 ### With a Voice Agent
 
+To run this example, install `@livekit/agents-plugin-openai` and set `OPENAI_API_KEY`.
+Set `turnDetection` to `'stt'` to let Reson8 decide when the speaker is done.
+
 ```ts
 import { voice } from '@livekit/agents';
 import * as openai from '@livekit/agents-plugin-openai';
@@ -73,14 +76,20 @@ const session = new voice.AgentSession({
   stt: new reson8.STT({ model: 'rumble-2' }), // streaming + server-side turn detection
   llm: new openai.LLM(),
   tts: new openai.TTS(),
+  turnHandling: {
+    turnDetection: 'stt',
+    preemptiveGeneration: { enabled: true },
+  },
 });
 ```
 
-### Transcribing a file
+### Transcribing audio frames
+
+Pass a LiveKit `AudioFrame` or an array of frames as `audioBuffer`.
 
 ```ts
 const event = await new reson8.STT({ model: 'rumble-2' }).recognize(audioBuffer);
-console.log(event.alternatives[0].text);
+console.log(event.alternatives?.[0]?.text);
 ```
 
 ## Configuration
@@ -89,19 +98,30 @@ console.log(event.alternatives[0].text);
 |---|---|---|
 | `apiKey` | `RESON8_API_KEY` | *required* |
 | `apiUrl` | `RESON8_API_URL` | `https://api.reson8.dev` |
-| `model` | — | `null` (server default; `"rumble-2"`, see [Model](#model)) |
+| `model` | — | Server default. Set `"rumble-2"` explicitly. |
 | `language` | — | `null` (auto-detect; one or more [supported codes](https://docs.reson8.dev/speech-to-text/features/languages/), e.g. `"nl"` or `"nl,en"`) |
 | `sampleRate` | — | `16000` |
-| `encoding` | — | `"pcm_s16le"` |
+| `encoding` | — | `"pcm_s16le"` (the only supported LiveKit frame format) |
 | `channels` | — | `1` |
 | `customModelId` | — | `null` (custom model for recognition biasing) |
 | `includeTimestamps` | — | `false` |
 | `includeWords` | — | `false` |
-| `includeConfidence` | — | `false` (batch recognition) |
+| `includeConfidence` | — | `false` (batch only, automatically requests words) |
 | `includeLanguage` | — | `false` (report detected language while streaming) |
+| `eagerTurnProbability` | — | Model default (`0.3` for `rumble-2`) |
+| `finalTurnProbability` | — | Model default (`0.5` for `rumble-2`) |
 
-`STT.updateOptions({ ... })` changes settings at runtime; active streaming
-sessions reconnect automatically to apply them.
+LiveKit delivers 16-bit PCM frames. The plugin forwards the samples without
+transcoding. For streaming, match `channels` to the input frames. Batch
+recognition reads the sample rate and channel count from the frames.
+
+Both [turn thresholds](https://docs.reson8.dev/speech-to-text/turns/) apply
+only to streaming. Keep `eagerTurnProbability` below `finalTurnProbability`
+to give the agent time to prepare a reply before the turn ends.
+
+`STT.updateOptions({ ... })` changes settings at runtime. Active streams reconnect
+only when one of their streaming settings changes. Updating `includeConfidence`
+affects future batch requests only.
 
 ## Development
 

@@ -20,6 +20,18 @@ describe('wordConfidence', () => {
   });
 });
 
+describe('buildSpeechData language', () => {
+  it('prefers the detected language over the requested languages', () => {
+    expect(buildSpeechData({ language: 'nl' }, { language: 'nl,en' }).language).toBe('nl');
+  });
+
+  it('falls back only to a single pinned language', () => {
+    expect(buildSpeechData({}, { language: 'nl' }).language).toBe('nl');
+    expect(buildSpeechData({}, { language: 'nl,en' }).language).toBe('');
+    expect(buildSpeechData({ language: '' }, { language: 'nl,en' }).language).toBe('');
+  });
+});
+
 describe('buildSpeechData confidence', () => {
   it('is the mean of word probabilities', () => {
     const data = buildSpeechData(
