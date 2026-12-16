@@ -67,7 +67,7 @@ export interface STTOptions {
   model: STTModel | null;
   language: string | null;
   sampleRate: number;
-  encoding: string;
+  encoding: 'pcm_s16le';
   channels: number;
   customModelId: string | null;
   includeTimestamps: boolean;
@@ -95,8 +95,8 @@ export interface STTConstructorOptions {
   language?: string | null;
   /** Input sample rate in Hz. */
   sampleRate?: number;
-  /** Audio encoding sent to Reson8. */
-  encoding?: string;
+  /** LiveKit audio frames contain signed 16-bit PCM samples. */
+  encoding?: 'pcm_s16le';
   /** Number of audio channels. */
   channels?: number;
   /** Optional custom model id used to bias recognition. */
@@ -105,7 +105,7 @@ export interface STTConstructorOptions {
   includeTimestamps?: boolean;
   /** Include word-level results. */
   includeWords?: boolean;
-  /** Include confidence scores (batch recognition). */
+  /** Request word-level results with confidence scores (batch recognition). */
   includeConfidence?: boolean;
   /** Report the detected language code (streaming). */
   includeLanguage?: boolean;
@@ -155,8 +155,6 @@ function queryParams(opts: STTOptions, { streaming }: { streaming: boolean }): U
     channels: String(opts.channels),
   });
   if (opts.model) params.set('model', opts.model);
-  // Any language is supported. When omitted, Reson8 auto-detects the spoken
-  // language; otherwise this pins recognition to the given code.
   if (opts.language) params.set('language', opts.language);
   if (opts.customModelId) params.set('custom_model_id', opts.customModelId);
   if (opts.includeTimestamps) params.set('include_timestamps', 'true');
@@ -212,6 +210,9 @@ export class STT extends stt.STT {
         'Reson8 API key is required, either as argument or RESON8_API_KEY env var',
       );
     }
+    if (opts.encoding !== undefined && opts.encoding !== 'pcm_s16le') {
+      throw new Error('LiveKit audio frames only support pcm_s16le encoding');
+    }
     this.#apiKey = apiKey;
     this.#apiUrl = (opts.apiUrl ?? process.env.RESON8_API_URL ?? DEFAULT_API_URL).replace(
       /\/+$/,
@@ -221,7 +222,7 @@ export class STT extends stt.STT {
       model: opts.model ?? null,
       language: opts.language ?? null,
       sampleRate: opts.sampleRate ?? 16000,
-      encoding: opts.encoding ?? 'pcm_s16le',
+      encoding: 'pcm_s16le',
       channels: opts.channels ?? 1,
       customModelId: opts.customModelId ?? null,
       includeTimestamps: opts.includeTimestamps ?? false,
@@ -287,7 +288,8 @@ export class STT extends stt.STT {
     const frame = mergeFrames(buffer);
     const opts: STTOptions = {
       ...this.#opts,
-      encoding: 'pcm_s16le',
+      // Reson8 reports confidence on individual words.
+      includeWords: this.#opts.includeWords || this.#opts.includeConfidence,
       sampleRate: frame.sampleRate,
       channels: frame.channels,
     };

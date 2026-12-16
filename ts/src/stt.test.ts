@@ -144,6 +144,11 @@ async function connectedStream(options: Record<string, unknown> = {}) {
 }
 
 describe('handshake', () => {
+  it('rejects encodings that do not match LiveKit PCM frames', () => {
+    // @ts-expect-error JavaScript callers can supply unsupported encodings.
+    expect(() => new STT({ apiKey: 'test-key', encoding: 'mulaw' })).toThrow(/pcm_s16le/);
+  });
+
   it('authenticates and carries the audio format as query params', async () => {
     const { server } = await connectedStream();
 
@@ -309,7 +314,9 @@ describe('updateOptions', () => {
       expect((await client.recognize(frame())).alternatives?.[0]?.language).toBe('nl');
       const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
       expect(urls[0]!.searchParams.has('include_confidence')).toBe(false);
+      expect(urls[0]!.searchParams.has('include_words')).toBe(false);
       expect(urls[1]!.searchParams.get('include_confidence')).toBe('true');
+      expect(urls[1]!.searchParams.get('include_words')).toBe('true');
     } finally {
       fetch.mockRestore();
     }
