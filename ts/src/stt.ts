@@ -123,18 +123,30 @@ export interface STTConstructorOptions {
   finalTurnProbability?: number;
 }
 
+const STREAM_OPTIONS = [
+  'language',
+  'customModelId',
+  'includeTimestamps',
+  'includeWords',
+  'includeLanguage',
+] as const;
+type StreamOption = (typeof STREAM_OPTIONS)[number];
+
 /** Options that may be changed at runtime via `updateOptions`. */
-export type UpdatableOptions = Partial<
-  Pick<
-    STTConstructorOptions,
-    | 'language'
-    | 'customModelId'
-    | 'includeTimestamps'
-    | 'includeWords'
-    | 'includeConfidence'
-    | 'includeLanguage'
-  >
->;
+export type UpdatableOptions = Partial<Pick<STTConstructorOptions, StreamOption | 'includeConfidence'>>;
+
+function applyStreamOptions(target: STTOptions, updates: Partial<STTOptions>): boolean {
+  let changed = false;
+  function apply<K extends StreamOption>(key: K) {
+    const value = updates[key];
+    if (value !== undefined && value !== target[key]) {
+      target[key] = value;
+      changed = true;
+    }
+  }
+  STREAM_OPTIONS.forEach(apply);
+  return changed;
+}
 
 function queryParams(opts: STTOptions, { streaming }: { streaming: boolean }): URLSearchParams {
   const params = new URLSearchParams({
@@ -238,12 +250,8 @@ export class STT extends stt.STT {
   }
 
   updateOptions(opts: UpdatableOptions): void {
-    if (opts.language !== undefined) this.#opts.language = opts.language;
-    if (opts.customModelId !== undefined) this.#opts.customModelId = opts.customModelId;
-    if (opts.includeTimestamps !== undefined) this.#opts.includeTimestamps = opts.includeTimestamps;
-    if (opts.includeWords !== undefined) this.#opts.includeWords = opts.includeWords;
+    applyStreamOptions(this.#opts, opts);
     if (opts.includeConfidence !== undefined) this.#opts.includeConfidence = opts.includeConfidence;
-    if (opts.includeLanguage !== undefined) this.#opts.includeLanguage = opts.includeLanguage;
 
     for (const ref of this.#streams) {
       const stream = ref.deref();
@@ -359,12 +367,7 @@ export class SpeechStream extends stt.SpeechStream {
   }
 
   updateOptions(opts: UpdatableOptions): void {
-    if (this.closed) return;
-    if (opts.language !== undefined) this.#opts.language = opts.language;
-    if (opts.customModelId !== undefined) this.#opts.customModelId = opts.customModelId;
-    if (opts.includeTimestamps !== undefined) this.#opts.includeTimestamps = opts.includeTimestamps;
-    if (opts.includeWords !== undefined) this.#opts.includeWords = opts.includeWords;
-    if (opts.includeLanguage !== undefined) this.#opts.includeLanguage = opts.includeLanguage;
+    if (this.closed || !applyStreamOptions(this.#opts, opts)) return;
 
     this.#reconnectRequested = true;
     this.#connAbort?.abort();

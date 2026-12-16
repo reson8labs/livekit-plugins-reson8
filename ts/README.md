@@ -100,8 +100,9 @@ console.log(event.alternatives[0].text);
 | `includeConfidence` | — | `false` (batch recognition) |
 | `includeLanguage` | — | `false` (report detected language while streaming) |
 
-`STT.updateOptions({ ... })` changes settings at runtime; active streaming
-sessions reconnect automatically to apply them.
+`STT.updateOptions({ ... })` changes settings at runtime. Active streams reconnect
+only when one of their streaming settings changes. Updating `includeConfidence`
+affects future batch requests only.
 
 ## Development
 

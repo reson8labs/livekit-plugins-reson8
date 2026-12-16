@@ -315,6 +315,40 @@ describe('updateOptions', () => {
     }
   });
 
+  it('keeps the socket for batch-only and unchanged options', async () => {
+    const { client, server, stream, ws } = await connectedStream({ language: 'en' });
+    stream.pushFrame(frame());
+    await once(ws, 'message');
+
+    client.updateOptions({ includeConfidence: true });
+    client.updateOptions({ language: 'en', includeWords: undefined });
+    stream.updateOptions({ includeConfidence: false });
+    stream.updateOptions({});
+    stream.flush();
+
+    await until(
+      () => server.jsonSent().length === 1,
+      () => 'flush did not reach the open connection',
+    );
+    expect(server.handshakes).toHaveLength(1);
+    expect(server.jsonSent()).toEqual([{ type: 'flush_request' }]);
+  });
+
+  it('compares updates with the language of each stream', async () => {
+    const { client, server, ws } = await connectedStream({ language: 'en' });
+    const other = client.stream({ language: 'nl', connOptions: TEST_CONN });
+    open.push(other);
+    const otherSocket = await server.socket();
+    other.pushFrame(frame());
+    await once(otherSocket, 'message');
+
+    client.updateOptions({ language: 'en' });
+    await server.socket();
+    expect(ws.readyState).toBe(ws.OPEN);
+    expect(server.handshakes.map(({ url }) => new URL(url, server.apiUrl).searchParams.get('language')))
+      .toEqual(['en', 'nl', 'en']);
+  });
+
   it('redials when options change after the URL is built but before it opens', async () => {
     const seen: string[] = [];
     let release: (() => void) | undefined;
