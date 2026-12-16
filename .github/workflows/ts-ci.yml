@@ -6,10 +6,10 @@ on:
   pull_request:
   workflow_call:
     inputs:
-      ref:
-        description: Git ref to check out and verify. Defaults to the triggering ref.
+      release_tag:
+        description: Release tag to verify and package for npm.
         type: string
-        required: false
+        required: true
 
 defaults:
   run:
@@ -26,7 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4.3.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
+          persist-credentials: false
       - name: Install Node
         uses: actions/setup-node@v7.0.0
         with:
@@ -58,3 +59,21 @@ jobs:
         run: npx --yes publint@0.3.24 --strict
       - name: Check type resolution across module systems
         run: npx --yes @arethetypeswrong/cli@0.18.5 --pack .
+      - name: Verify the release and pack the tested build
+        if: inputs.release_tag && matrix.node-version == '24'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          # npm provenance identifies the commit that triggered this workflow.
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(node -p "require('./package.json').name")" = '@reson8-labs/agents-plugin-reson8'
+          version=$(node -p "require('./package.json').version")
+          test "$RELEASE_TAG" = "agents-plugin-reson8-v$version"
+          npm pack --ignore-scripts
+      - uses: actions/upload-artifact@v7.0.2
+        if: inputs.release_tag && matrix.node-version == '24'
+        with:
+          name: npm-package
+          path: ts/*.tgz
+          if-no-files-found: error
+          overwrite: true
