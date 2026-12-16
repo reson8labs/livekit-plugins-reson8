@@ -84,13 +84,13 @@ export interface STTConstructorOptions {
   /** Reson8 API base URL. Falls back to `RESON8_API_URL` or `https://api.reson8.dev`. */
   apiUrl?: string;
   /**
-   * Reson8 model, e.g. `rumble-2`.
+   * We recommend `rumble-2`. Omit to use the server default.
    * Fixed for the lifetime of the instance.
    */
   model?: STTModel;
   /**
-   * Any language code (e.g. `"en"`, `"nl"`, `"es"`, ...). Leave unset to
-   * auto-detect the spoken language.
+   * Pin a language (e.g. `"nl"`) or restrict detection to a list (`"nl,en"`).
+   * Leave unset for automatic detection.
    */
   language?: string | null;
   /** Input sample rate in Hz. */
@@ -111,8 +111,8 @@ export interface STTConstructorOptions {
   includeLanguage?: boolean;
   /**
    * Confidence (0-1) at which the preflight transcript is emitted. Leave unset
-   * for the model's default. Keep it below {@link finalTurnProbability}, or no
-   * preflight transcript is sent.
+   * for the model's default. Keep it below {@link finalTurnProbability} to
+   * give the agent time to prepare a reply.
    */
   eagerTurnProbability?: number;
   /**
@@ -184,14 +184,13 @@ function queryParams(opts: STTOptions, { streaming }: { streaming: boolean }): U
  *   `/v1/speech-to-text/turns` endpoint. Reson8 detects conversational turn
  *   boundaries server-side and emits a turn-end *candidate* once it believes a
  *   turn is complete. That candidate surfaces as a preflight transcript the
- *   agent can act on speculatively, and is then either confirmed as a final
- *   transcript or cancelled when the speaker keeps talking. Ideal for
- *   low-latency voice agents.
+ *   agent can use to prepare a reply. A newer candidate replaces the previous
+ *   one. The last candidate becomes final when the turn ends.
  * - **Batch** ({@link STT.recognize}) sends pre-recorded audio to
  *   `/v1/speech-to-text/prerecorded` and returns the full transcript.
  *
- * Any language is supported. Leave `language` unset (the default) to
- * auto-detect the spoken language, or pass any language code to pin it.
+ * Leave `language` unset to auto-detect the spoken language, or pass a
+ * supported language code or comma-separated list.
  */
 export class STT extends stt.STT {
   label = 'reson8.STT';
