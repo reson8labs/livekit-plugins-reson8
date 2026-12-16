@@ -47,8 +47,10 @@ Leave version bumps to the release PR.
    select **Approve workflows to run**.
 2. Merge the release PR when ready to publish. The [Release workflow](.github/workflows/release-please.yml)
    creates the GitHub Release and tag (for example, `agents-plugin-reson8-v0.4.1`).
-3. Both Node.js versions run CI against the tag. Once both pass, the workflow
-   publishes the tarball from the Node.js 24 build to npm with provenance.
+3. Both Node.js versions run CI against the tag. Once both pass, a designated
+   reviewer other than the person who triggered the run must approve the
+   `npm` deployment in GitHub Actions. The workflow then publishes the
+   tarball from the Node.js 24 build to npm with provenance.
 
 If publication fails, check whether the version already appears on npm. If
 it is missing, fix the cause and select **Re-run failed jobs** on the original
@@ -58,9 +60,14 @@ Release run to reuse the release outputs.
 
 - In GitHub **Settings → Actions → General**, allow GitHub Actions to create
   and approve pull requests.
+- In **Settings → Environments**, create `npm` before the first release.
+  Add trusted maintainers as required reviewers, enable **Prevent self-review**
+  and disable administrator bypass. Under **Selected branches and tags**, add
+  only the branch `main`. The workflow runs on a push to `main` even though
+  CI checks out the release tag.
 - In the npm settings for `@reson8-labs/agents-plugin-reson8`, add a
   [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/).
-  Use organization `reson8labs`, repository `livekit-plugins-reson8` and
-  workflow filename `release-please.yml`. Leave the environment blank and
-  allow direct publishing with `npm publish`. The workflow authenticates
+  Use organization `reson8labs`, repository `livekit-plugins-reson8`,
+  workflow filename `release-please.yml` and environment `npm`. Enable
+  direct publishing with `npm publish`. The workflow authenticates
   with OIDC and needs no npm token.
