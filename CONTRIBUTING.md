@@ -1,55 +1,39 @@
 # Contributing
 
-See the [Development section of the README](README.md#development) for the local
-setup (uv, Ruff, mypy, pytest).
+## Local development
 
-## Pre-commit hooks
+Use the Node.js version in [`ts/.node-version`](ts/.node-version). From the
+repository root, run the following commands.
 
-After `uv sync`, enable the git hooks once:
-
-```bash
-uv run pre-commit install
+```sh
+cd ts
+npm ci
+npm run typecheck
+npm test
+npm run build
 ```
 
-They run Ruff (lint + format) and mypy on each commit — the same checks as CI,
-so failures surface before you push. To run them across the whole repo on
-demand:
+Use `npm run test:watch` while developing. The tests use a local WebSocket
+server and do not require a Reson8 API key.
 
-```bash
-uv run pre-commit run --all-files
-```
+## Packaging
 
-## Commit and PR conventions
+Run `npm pack --dry-run` from `ts/` after building to inspect the files that
+will ship. CI checks the ESM and CommonJS entry points, TypeScript declarations
+and package layout on Node.js 22 and 24.
 
-Releases are automated with
-[release-please](https://github.com/googleapis/release-please), which reads the
-commit history to build the changelog and pick the next version. That means
-commit messages need to follow
-[Conventional Commits](https://www.conventionalcommits.org/):
+For a release, update the version in `ts/package.json`, `ts/package-lock.json`
+and `ts/src/version.ts` together. The test suite checks that the exported
+version matches the package version.
 
-```
-<type>[optional scope]: <description>
-```
+## Pull requests
 
-Common types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
-`chore`. A `!` after the type (e.g. `feat!:`) or a `BREAKING CHANGE:` footer
-marks a breaking change.
+We squash-merge PRs. Use a [Conventional Commit](https://www.conventionalcommits.org/)
+title so the resulting commit describes the change.
 
-While we're pre-1.0, breaking changes bump the minor and everything else bumps
-the patch:
+- `fix(ts): preserve audio during reconnects`
+- `feat(ts): add a transcription option`
+- `docs: update the voice agent example`
 
-| Commit | Bump | Example |
-|---|---|---|
-| `fix:` / `feat:` | patch | 0.2.0 → 0.2.1 |
-| `feat!:` / `BREAKING CHANGE:` | minor | 0.2.0 → 0.3.0 |
-
-We squash-merge PRs, so **the PR title becomes the commit on `main`** — which is
-what release-please parses. A CI check validates that every PR title is a valid
-Conventional Commit; fix the title if it fails.
-
-## Releasing
-
-You don't tag or edit the changelog by hand. release-please keeps an open
-"release" PR that accumulates every change merged to `main` and updates the
-`CHANGELOG.md` and version. When you're ready to cut a release, merge that PR —
-it creates the tag and GitHub release.
+For breaking changes, add `!` after the type or scope and describe the migration
+in the PR.

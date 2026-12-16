@@ -29,8 +29,8 @@ jobs:
             Perform a focused code review of the changes in this PR. You're a senior
             engineer reviewing for issues that matter — not a style checker.
 
-            ruff, mypy, and pytest already run in CI, so do not comment on formatting,
-            type annotations, import ordering, or anything a linter/formatter/test catches.
+            CI already runs TypeScript checks, Vitest, and package validation.
+            Skip style comments and issues these checks already catch.
             Review only the lines changed in this PR; don't critique pre-existing code.
 
             Focus areas:
@@ -38,8 +38,8 @@ jobs:
                streaming/turn state machine and the async reconnect handling.
             2. Security - API-key/auth handling and anything touching credentials or the
                HTTP/websocket flow.
-            3. Public API & packaging - regressions in exported symbols, __version__,
-               py.typed, or pyproject metadata that would affect published consumers.
+            3. Public API & packaging - regressions in exported symbols, TypeScript
+               declarations, ESM or CommonJS entry points, or npm package metadata.
             4. Tests - missing coverage or untested edge cases for new behavior.
 
             Before reporting an issue, verify it by reading the actual file — never guess
