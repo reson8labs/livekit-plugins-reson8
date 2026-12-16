@@ -350,8 +350,10 @@ export class SpeechStream extends stt.SpeechStream {
    * server confirms the turn ended.
    */
   #candidate: stt.SpeechData | null = null;
-  #connAbort: AbortController | null = null;
+  #interrupt?: () => void;
   #reconnectRequested = false;
+  // Aborting a socket doesn't cancel a pending LiveKit queue read. Reuse it on reconnect.
+  #pendingInput?: Promise<IteratorResult<AudioFrame | typeof SpeechStream.FLUSH_SENTINEL>>;
 
   constructor(
     stt: STT,
@@ -370,7 +372,7 @@ export class SpeechStream extends stt.SpeechStream {
     if (this.closed || !applyStreamOptions(this.#opts, opts)) return;
 
     this.#reconnectRequested = true;
-    this.#connAbort?.abort();
+    this.#interrupt?.();
   }
 
   #buildUrl(): string {
@@ -416,7 +418,7 @@ export class SpeechStream extends stt.SpeechStream {
   }
 
   protected async run(): Promise<void> {
-    while (!this.input.closed) {
+    while (!this.closed) {
       let ws: WebSocket;
       this.#reconnectRequested = false;
       try {
@@ -428,66 +430,41 @@ export class SpeechStream extends stt.SpeechStream {
         });
       }
 
-      const connAbort = new AbortController();
-      this.#connAbort = connAbort;
-      if (this.#reconnectRequested) {
-        this.#connAbort = null;
-        ws.off('message', this.#onMessage);
-        ws.close();
-        continue;
-      }
-      let closing = false;
-      let unexpected = false;
-
-      ws.once('close', () => {
-        if (!closing) unexpected = true;
-        connAbort.abort();
-      });
-      ws.once('error', () => {
-        if (!closing) unexpected = true;
-        connAbort.abort();
-      });
-
-      const abortPromise = new Promise<typeof ABORTED>((resolve) => {
-        if (connAbort.signal.aborted) resolve(ABORTED);
-        else connAbort.signal.addEventListener('abort', () => resolve(ABORTED), { once: true });
-      });
-
-      while (true) {
-        const result = await Promise.race([this.input.next(), abortPromise]);
-        if (result === ABORTED) break;
-        const { done, value } = result as IteratorResult<
-          AudioFrame | typeof SpeechStream.FLUSH_SENTINEL
-        >;
-        if (done) {
-          closing = true;
-          break;
-        }
-        if (value === SpeechStream.FLUSH_SENTINEL) {
-          if (ws.readyState === WebSocket.OPEN) {
+      let abortRead: (() => void) | undefined;
+      const interrupt = () => abortRead?.();
+      this.#interrupt = interrupt;
+      ws.once('close', interrupt);
+      ws.once('error', interrupt);
+      try {
+        while (!this.#reconnectRequested && ws.readyState === WebSocket.OPEN) {
+          this.#pendingInput ??= this.input.next();
+          // A single shared abort promise would retain a handler for every frame until disconnect.
+          const aborted = new Promise<typeof ABORTED>((resolve) => {
+            abortRead = () => resolve(ABORTED);
+          });
+          const result = await Promise.race([this.#pendingInput, aborted]);
+          if (result === ABORTED || this.#reconnectRequested || ws.readyState !== WebSocket.OPEN) break;
+          this.#pendingInput = undefined;
+          if (result.done) return;
+          const { value } = result;
+          if (value === SpeechStream.FLUSH_SENTINEL) {
             ws.send(JSON.stringify({ type: 'flush_request' }));
+          } else {
+            ws.send(new Uint8Array(value.data.buffer, value.data.byteOffset, value.data.byteLength));
           }
-          continue;
         }
-        if (ws.readyState === WebSocket.OPEN) {
-          const frame = value;
-          ws.send(new Uint8Array(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength));
+      } finally {
+        ws.off('message', this.#onMessage);
+        this.#interrupt = undefined;
+        abortRead = undefined;
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
         }
       }
 
-      ws.off('message', this.#onMessage);
-      this.#connAbort = null;
-
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-        ws.close();
-      }
-
-      if (closing) break;
       if (this.#reconnectRequested) continue;
       throw new APIConnectionError({
-        message: unexpected
-          ? 'Reson8 connection closed unexpectedly'
-          : 'Reson8 connection ended unexpectedly',
+        message: 'Reson8 connection closed unexpectedly',
         options: { retryable: true },
       });
     }

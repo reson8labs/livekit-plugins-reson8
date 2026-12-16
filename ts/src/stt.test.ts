@@ -334,6 +334,43 @@ describe('updateOptions', () => {
     expect(server.jsonSent()).toEqual([{ type: 'flush_request' }]);
   });
 
+  it('preserves the first frame and flush across an option change', async () => {
+    const { client, server, stream, ws } = await connectedStream({
+      language: 'en',
+      customModelId: 'old',
+      includeWords: true,
+    });
+    stream.pushFrame(frame());
+    await once(ws, 'message');
+
+    client.updateOptions({
+      language: null,
+      customModelId: null,
+      includeWords: false,
+      includeLanguage: true,
+      includeConfidence: true,
+    });
+    await server.socket();
+    stream.pushFrame(frame(320));
+    stream.flush();
+
+    await until(
+      () => server.jsonSent().length === 1,
+      () => 'flush did not reach the new connection',
+    );
+    const params = new URL(server.handshakes[1]!.url, server.apiUrl).searchParams;
+    expect(params.has('language')).toBe(false);
+    expect(params.has('custom_model_id')).toBe(false);
+    expect(params.has('include_words')).toBe(false);
+    expect(params.has('include_confidence')).toBe(false);
+    expect(params.get('include_language')).toBe('true');
+    expect(server.wire).toEqual([
+      { kind: 'audio', bytes: 3200 },
+      { kind: 'audio', bytes: 640 },
+      { kind: 'json', data: { type: 'flush_request' } },
+    ]);
+  });
+
   it('compares updates with the language of each stream', async () => {
     const { client, server, ws } = await connectedStream({ language: 'en' });
     const other = client.stream({ language: 'nl', connOptions: TEST_CONN });
@@ -344,6 +381,11 @@ describe('updateOptions', () => {
 
     client.updateOptions({ language: 'en' });
     await server.socket();
+    other.flush();
+    await until(
+      () => server.jsonSent().length === 1,
+      () => 'flush did not reach the updated stream',
+    );
     expect(ws.readyState).toBe(ws.OPEN);
     expect(server.handshakes.map(({ url }) => new URL(url, server.apiUrl).searchParams.get('language')))
       .toEqual(['en', 'nl', 'en']);
@@ -407,6 +449,24 @@ describe('updateOptions', () => {
 });
 
 describe('connection timing', () => {
+  it('forwards a pending flush when LiveKit retries a dropped socket', async () => {
+    const active = await startServer();
+    server = active;
+    const client = new STT({ apiKey: 'test-key', apiUrl: active.apiUrl });
+    const stream = client.stream({ connOptions: { ...TEST_CONN, maxRetry: 1 } });
+    open.push(stream);
+
+    const first = await active.socket();
+    stream.pushFrame(frame());
+    await once(first, 'message');
+    first.close();
+
+    const second = await active.socket();
+    stream.flush();
+    await once(second, 'message');
+    expect(active.jsonSent()).toEqual([{ type: 'flush_request' }]);
+  });
+
   it('keeps messages the server sends the instant the socket opens', async () => {
     const active = await startServer({
       greet: (ws) => {
