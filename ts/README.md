@@ -2,7 +2,6 @@
 
 [![TypeScript CI](https://github.com/reson8labs/livekit-plugins-reson8/actions/workflows/ts-ci.yml/badge.svg?branch=main&event=push)](https://github.com/reson8labs/livekit-plugins-reson8/actions/workflows/ts-ci.yml)
 [![npm version](https://img.shields.io/npm/v/@reson8-labs/agents-plugin-reson8)](https://www.npmjs.com/package/@reson8-labs/agents-plugin-reson8)
-[![Monthly npm downloads](https://img.shields.io/npm/dm/@reson8-labs/agents-plugin-reson8)](https://www.npmjs.com/package/@reson8-labs/agents-plugin-reson8)
 [![Apache 2.0 license](https://img.shields.io/npm/l/@reson8-labs/agents-plugin-reson8)](https://github.com/reson8labs/livekit-plugins-reson8/blob/main/LICENSE)
 
 [Reson8](https://reson8.dev) STT plugin for
