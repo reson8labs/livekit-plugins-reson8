@@ -67,7 +67,7 @@ export interface STTOptions {
   model: STTModel | null;
   language: string | null;
   sampleRate: number;
-  encoding: string;
+  encoding: 'pcm_s16le';
   channels: number;
   customModelId: string | null;
   includeTimestamps: boolean;
@@ -84,19 +84,19 @@ export interface STTConstructorOptions {
   /** Reson8 API base URL. Falls back to `RESON8_API_URL` or `https://api.reson8.dev`. */
   apiUrl?: string;
   /**
-   * Reson8 model, e.g. `rumble-2`.
+   * We recommend `rumble-2`. Omit to use the server default.
    * Fixed for the lifetime of the instance.
    */
   model?: STTModel;
   /**
-   * Any language code (e.g. `"en"`, `"nl"`, `"es"`, ...). Leave unset to
-   * auto-detect the spoken language.
+   * Pin a language (e.g. `"nl"`) or restrict detection to a list (`"nl,en"`).
+   * Leave unset for automatic detection.
    */
   language?: string | null;
   /** Input sample rate in Hz. */
   sampleRate?: number;
-  /** Audio encoding sent to Reson8. */
-  encoding?: string;
+  /** LiveKit audio frames contain signed 16-bit PCM samples. */
+  encoding?: 'pcm_s16le';
   /** Number of audio channels. */
   channels?: number;
   /** Optional custom model id used to bias recognition. */
@@ -105,14 +105,14 @@ export interface STTConstructorOptions {
   includeTimestamps?: boolean;
   /** Include word-level results. */
   includeWords?: boolean;
-  /** Include confidence scores (batch recognition). */
+  /** Request word-level results with confidence scores (batch recognition). */
   includeConfidence?: boolean;
   /** Report the detected language code (streaming). */
   includeLanguage?: boolean;
   /**
    * Confidence (0-1) at which the preflight transcript is emitted. Leave unset
-   * for the model's default. Keep it below {@link finalTurnProbability}, or no
-   * preflight transcript is sent.
+   * for the model's default. Keep it below {@link finalTurnProbability} to
+   * give the agent time to prepare a reply.
    */
   eagerTurnProbability?: number;
   /**
@@ -123,18 +123,30 @@ export interface STTConstructorOptions {
   finalTurnProbability?: number;
 }
 
+const STREAM_OPTIONS = [
+  'language',
+  'customModelId',
+  'includeTimestamps',
+  'includeWords',
+  'includeLanguage',
+] as const;
+type StreamOption = (typeof STREAM_OPTIONS)[number];
+
 /** Options that may be changed at runtime via `updateOptions`. */
-export type UpdatableOptions = Partial<
-  Pick<
-    STTConstructorOptions,
-    | 'language'
-    | 'customModelId'
-    | 'includeTimestamps'
-    | 'includeWords'
-    | 'includeConfidence'
-    | 'includeLanguage'
-  >
->;
+export type UpdatableOptions = Partial<Pick<STTConstructorOptions, StreamOption | 'includeConfidence'>>;
+
+function applyStreamOptions(target: STTOptions, updates: Partial<STTOptions>): boolean {
+  let changed = false;
+  function apply<K extends StreamOption>(key: K) {
+    const value = updates[key];
+    if (value !== undefined && value !== target[key]) {
+      target[key] = value;
+      changed = true;
+    }
+  }
+  STREAM_OPTIONS.forEach(apply);
+  return changed;
+}
 
 function queryParams(opts: STTOptions, { streaming }: { streaming: boolean }): URLSearchParams {
   const params = new URLSearchParams({
@@ -143,8 +155,6 @@ function queryParams(opts: STTOptions, { streaming }: { streaming: boolean }): U
     channels: String(opts.channels),
   });
   if (opts.model) params.set('model', opts.model);
-  // Any language is supported. When omitted, Reson8 auto-detects the spoken
-  // language; otherwise this pins recognition to the given code.
   if (opts.language) params.set('language', opts.language);
   if (opts.customModelId) params.set('custom_model_id', opts.customModelId);
   if (opts.includeTimestamps) params.set('include_timestamps', 'true');
@@ -174,14 +184,13 @@ function queryParams(opts: STTOptions, { streaming }: { streaming: boolean }): U
  *   `/v1/speech-to-text/turns` endpoint. Reson8 detects conversational turn
  *   boundaries server-side and emits a turn-end *candidate* once it believes a
  *   turn is complete. That candidate surfaces as a preflight transcript the
- *   agent can act on speculatively, and is then either confirmed as a final
- *   transcript or cancelled when the speaker keeps talking. Ideal for
- *   low-latency voice agents.
+ *   agent can use to prepare a reply. A newer candidate replaces the previous
+ *   one. The last candidate becomes final when the turn ends.
  * - **Batch** ({@link STT.recognize}) sends pre-recorded audio to
  *   `/v1/speech-to-text/prerecorded` and returns the full transcript.
  *
- * Any language is supported. Leave `language` unset (the default) to
- * auto-detect the spoken language, or pass any language code to pin it.
+ * Leave `language` unset to auto-detect the spoken language, or pass a
+ * supported language code or comma-separated list.
  */
 export class STT extends stt.STT {
   label = 'reson8.STT';
@@ -200,6 +209,9 @@ export class STT extends stt.STT {
         'Reson8 API key is required, either as argument or RESON8_API_KEY env var',
       );
     }
+    if (opts.encoding !== undefined && opts.encoding !== 'pcm_s16le') {
+      throw new Error('LiveKit audio frames only support pcm_s16le encoding');
+    }
     this.#apiKey = apiKey;
     this.#apiUrl = (opts.apiUrl ?? process.env.RESON8_API_URL ?? DEFAULT_API_URL).replace(
       /\/+$/,
@@ -209,7 +221,7 @@ export class STT extends stt.STT {
       model: opts.model ?? null,
       language: opts.language ?? null,
       sampleRate: opts.sampleRate ?? 16000,
-      encoding: opts.encoding ?? 'pcm_s16le',
+      encoding: 'pcm_s16le',
       channels: opts.channels ?? 1,
       customModelId: opts.customModelId ?? null,
       includeTimestamps: opts.includeTimestamps ?? false,
@@ -238,12 +250,8 @@ export class STT extends stt.STT {
   }
 
   updateOptions(opts: UpdatableOptions): void {
-    if (opts.language !== undefined) this.#opts.language = opts.language;
-    if (opts.customModelId !== undefined) this.#opts.customModelId = opts.customModelId;
-    if (opts.includeTimestamps !== undefined) this.#opts.includeTimestamps = opts.includeTimestamps;
-    if (opts.includeWords !== undefined) this.#opts.includeWords = opts.includeWords;
+    applyStreamOptions(this.#opts, opts);
     if (opts.includeConfidence !== undefined) this.#opts.includeConfidence = opts.includeConfidence;
-    if (opts.includeLanguage !== undefined) this.#opts.includeLanguage = opts.includeLanguage;
 
     for (const ref of this.#streams) {
       const stream = ref.deref();
@@ -276,12 +284,11 @@ export class STT extends stt.STT {
     buffer: AudioBuffer,
     abortSignal?: AbortSignal,
   ): Promise<stt.SpeechEvent> {
-    const language = this.#opts.language;
     const frame = mergeFrames(buffer);
     const opts: STTOptions = {
       ...this.#opts,
-      language,
-      encoding: 'pcm_s16le',
+      // Reson8 reports confidence on individual words.
+      includeWords: this.#opts.includeWords || this.#opts.includeConfidence,
       sampleRate: frame.sampleRate,
       channels: frame.channels,
     };
@@ -322,7 +329,7 @@ export class STT extends stt.STT {
     return {
       type: stt.SpeechEventType.FINAL_TRANSCRIPT,
       requestId: randomUUID(),
-      alternatives: [buildSpeechData(body, { language })],
+      alternatives: [buildSpeechData(body, { language: opts.language })],
     };
   }
 }
@@ -344,8 +351,10 @@ export class SpeechStream extends stt.SpeechStream {
    * server confirms the turn ended.
    */
   #candidate: stt.SpeechData | null = null;
-  #connAbort: AbortController | null = null;
+  #interrupt?: () => void;
   #reconnectRequested = false;
+  // Aborting a socket doesn't cancel a pending LiveKit queue read. Reuse it on reconnect.
+  #pendingInput?: Promise<IteratorResult<AudioFrame | typeof SpeechStream.FLUSH_SENTINEL>>;
 
   constructor(
     stt: STT,
@@ -361,15 +370,10 @@ export class SpeechStream extends stt.SpeechStream {
   }
 
   updateOptions(opts: UpdatableOptions): void {
-    if (this.closed) return;
-    if (opts.language !== undefined) this.#opts.language = opts.language;
-    if (opts.customModelId !== undefined) this.#opts.customModelId = opts.customModelId;
-    if (opts.includeTimestamps !== undefined) this.#opts.includeTimestamps = opts.includeTimestamps;
-    if (opts.includeWords !== undefined) this.#opts.includeWords = opts.includeWords;
-    if (opts.includeLanguage !== undefined) this.#opts.includeLanguage = opts.includeLanguage;
+    if (this.closed || !applyStreamOptions(this.#opts, opts)) return;
 
     this.#reconnectRequested = true;
-    this.#connAbort?.abort();
+    this.#interrupt?.();
   }
 
   #buildUrl(): string {
@@ -415,7 +419,7 @@ export class SpeechStream extends stt.SpeechStream {
   }
 
   protected async run(): Promise<void> {
-    while (!this.input.closed) {
+    while (!this.closed) {
       let ws: WebSocket;
       this.#reconnectRequested = false;
       try {
@@ -427,66 +431,41 @@ export class SpeechStream extends stt.SpeechStream {
         });
       }
 
-      const connAbort = new AbortController();
-      this.#connAbort = connAbort;
-      if (this.#reconnectRequested) {
-        this.#connAbort = null;
-        ws.off('message', this.#onMessage);
-        ws.close();
-        continue;
-      }
-      let closing = false;
-      let unexpected = false;
-
-      ws.once('close', () => {
-        if (!closing) unexpected = true;
-        connAbort.abort();
-      });
-      ws.once('error', () => {
-        if (!closing) unexpected = true;
-        connAbort.abort();
-      });
-
-      const abortPromise = new Promise<typeof ABORTED>((resolve) => {
-        if (connAbort.signal.aborted) resolve(ABORTED);
-        else connAbort.signal.addEventListener('abort', () => resolve(ABORTED), { once: true });
-      });
-
-      while (true) {
-        const result = await Promise.race([this.input.next(), abortPromise]);
-        if (result === ABORTED) break;
-        const { done, value } = result as IteratorResult<
-          AudioFrame | typeof SpeechStream.FLUSH_SENTINEL
-        >;
-        if (done) {
-          closing = true;
-          break;
-        }
-        if (value === SpeechStream.FLUSH_SENTINEL) {
-          if (ws.readyState === WebSocket.OPEN) {
+      let abortRead: (() => void) | undefined;
+      const interrupt = () => abortRead?.();
+      this.#interrupt = interrupt;
+      ws.once('close', interrupt);
+      ws.once('error', interrupt);
+      try {
+        while (!this.#reconnectRequested && ws.readyState === WebSocket.OPEN) {
+          this.#pendingInput ??= this.input.next();
+          // A single shared abort promise would retain a handler for every frame until disconnect.
+          const aborted = new Promise<typeof ABORTED>((resolve) => {
+            abortRead = () => resolve(ABORTED);
+          });
+          const result = await Promise.race([this.#pendingInput, aborted]);
+          if (result === ABORTED || this.#reconnectRequested || ws.readyState !== WebSocket.OPEN) break;
+          this.#pendingInput = undefined;
+          if (result.done) return;
+          const { value } = result;
+          if (value === SpeechStream.FLUSH_SENTINEL) {
             ws.send(JSON.stringify({ type: 'flush_request' }));
+          } else {
+            ws.send(new Uint8Array(value.data.buffer, value.data.byteOffset, value.data.byteLength));
           }
-          continue;
         }
-        if (ws.readyState === WebSocket.OPEN) {
-          const frame = value;
-          ws.send(new Uint8Array(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength));
+      } finally {
+        ws.off('message', this.#onMessage);
+        this.#interrupt = undefined;
+        abortRead = undefined;
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
         }
       }
 
-      ws.off('message', this.#onMessage);
-      this.#connAbort = null;
-
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-        ws.close();
-      }
-
-      if (closing) break;
       if (this.#reconnectRequested) continue;
       throw new APIConnectionError({
-        message: unexpected
-          ? 'Reson8 connection closed unexpectedly'
-          : 'Reson8 connection ended unexpectedly',
+        message: 'Reson8 connection closed unexpectedly',
         options: { retryable: true },
       });
     }
