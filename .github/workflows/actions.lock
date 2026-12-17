@@ -7,7 +7,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'anthropics/claude-code-action@v1.0.296'
     '.github/workflows/pr-title.yml':
-        - 'amannn/action-semantic-pull-request@v5'
+        - 'amannn/action-semantic-pull-request@v6'
     '.github/workflows/release-please.yml':
         - 'actions/download-artifact@v8.0.2'
         - 'actions/setup-node@v7.2.0'
@@ -37,9 +37,9 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'amannn/action-semantic-pull-request@v5':
-        ref: 'v5'
-        commit: 'sha1-e32d7e603df1aa1ba07e981f2a23455dee596825'
+    'amannn/action-semantic-pull-request@v6':
+        ref: 'v6'
+        commit: 'sha1-66e72920af32222769c386d81f89656ebcb6d6d5'
         owner_id: 4038316
         repo_id: 220418983
     'anthropics/claude-code-action@v1.0.296':
