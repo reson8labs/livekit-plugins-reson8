@@ -1,5 +1,9 @@
 # @reson8-labs/agents-plugin-reson8
 
+[![TypeScript CI](https://github.com/reson8labs/livekit-plugins-reson8/actions/workflows/ts-ci.yml/badge.svg?branch=main&event=push)](https://github.com/reson8labs/livekit-plugins-reson8/actions/workflows/ts-ci.yml)
+[![npm version](https://img.shields.io/npm/v/@reson8-labs/agents-plugin-reson8)](https://www.npmjs.com/package/@reson8-labs/agents-plugin-reson8)
+[![Apache 2.0 license](https://img.shields.io/npm/l/@reson8-labs/agents-plugin-reson8)](https://github.com/reson8labs/livekit-plugins-reson8/blob/main/LICENSE)
+
 [Reson8](https://reson8.dev) STT plugin for
 [LiveKit Agents for Node.js](https://github.com/livekit/agents-js).
 
@@ -52,14 +56,12 @@ npm install @livekit/agents @livekit/rtc-node
 
 ## Usage
 
+Set `RESON8_API_KEY` in your environment. The plugin reads it automatically.
+
 ```ts
 import * as reson8 from '@reson8-labs/agents-plugin-reson8';
 
-const stt = new reson8.STT({
-  apiKey: 'your-api-key', // or set RESON8_API_KEY
-  model: 'rumble-2',
-  // language is auto-detected when omitted; pass a supported code to pin it
-});
+const stt = new reson8.STT({ model: 'rumble-2' });
 ```
 
 ### With a Voice Agent
@@ -125,8 +127,15 @@ affects future batch requests only.
 
 ## Development
 
+From the repository's `ts/` directory, run the following checks.
+
 ```bash
-npm install
+npm ci
 npm run typecheck
+npm test
 npm run build
 ```
+
+See the [changelog](https://github.com/reson8labs/livekit-plugins-reson8/blob/main/ts/CHANGELOG.md)
+for release notes. To report a vulnerability privately, follow our
+[security policy](https://github.com/reson8labs/livekit-plugins-reson8/blob/main/SECURITY.md).
