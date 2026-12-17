@@ -100,7 +100,7 @@ async function runConversation(model: STTModel) {
     });
     const speaking = speak(callerRoom, await readSpeech(), stop.signal, () => {
       startedAt = Date.now();
-    });
+    }).catch((error) => record('error', `caller: ${String(error)}`));
     await vi
       .waitUntil(
         () =>
