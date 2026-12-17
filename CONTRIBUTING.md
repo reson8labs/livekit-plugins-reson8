@@ -16,6 +16,18 @@ npm run build
 Use `npm run test:watch` while developing. The tests use a local WebSocket
 server and do not require a Reson8 API key.
 
+### Live voice test
+
+`npm run test:e2e` plays a recording into a LiveKit room, where a real agent
+session transcribes it with the built plugin and the Reson8 API. The LLM is a
+stub. Set `RESON8_API_KEY` in `ts/.env` and start a local LiveKit server:
+
+```sh
+docker run -d --rm --name reson8-e2e-livekit -p 127.0.0.1:7880:7880 -p 127.0.0.1:7881:7881 -p 127.0.0.1:7882:7882/udp livekit/livekit-server:v1.14.1 --dev --bind 0.0.0.0 --node-ip 127.0.0.1 --udp-port 7882
+npm run test:e2e
+docker stop reson8-e2e-livekit
+```
+
 ## Packaging
 
 Run `npm pack --dry-run` from `ts/` after building to inspect the files that
