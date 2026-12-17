@@ -48,9 +48,8 @@ Leave version bumps to the release PR.
 2. Merge the release PR when ready to stage the package. The [Release workflow](.github/workflows/release-please.yml)
    creates the GitHub Release and tag (for example, `agents-plugin-reson8-v0.4.1`).
 3. All three Node.js versions run CI against the tag. Once they pass, a designated
-   reviewer other than the person who triggered the run must approve the
-   `npm` deployment in GitHub Actions. The workflow then stages the tarball
-   from the Node.js 24 build on npm with provenance.
+   reviewer must approve the `npm` deployment in GitHub Actions. The workflow
+   then stages the tarball from the Node.js 24 build on npm with provenance.
 4. An npm maintainer reviews the version, dist-tag and tarball checksum in
    **Staged Packages** on npmjs.com. Select **Approve** and complete 2FA to
    publish the version, or run `npm stage approve <stage-id>` with 2FA.
