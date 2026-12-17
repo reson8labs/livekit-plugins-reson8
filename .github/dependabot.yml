@@ -1,7 +1,7 @@
 version: 2
 updates:
   # Only routine version updates use the cooldown and groups below.
-  # Major upgrades get individual PRs. Security updates run independently.
+  # Major upgrades get individual PRs, except LiveKit. Security updates run independently.
   - package-ecosystem: npm
     directory: /ts
     schedule:
@@ -16,6 +16,9 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
+      # @livekit/agents pins its @livekit/rtc-node peer, so they must move together.
+      livekit:
+        patterns: ["@livekit/*"]
       npm:
         patterns: ["*"]
         update-types: [minor, patch]
