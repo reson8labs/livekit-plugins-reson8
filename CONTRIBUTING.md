@@ -28,6 +28,10 @@ npm run test:e2e
 docker stop reson8-e2e-livekit
 ```
 
+The [Live voice test workflow](.github/workflows/voice-e2e.yml) runs this daily
+on the oldest and newest LiveKit versions we support. Start it by hand on the
+branch of a LiveKit update before merging.
+
 ## Packaging
 
 Run `npm pack --dry-run` from `ts/` after building to inspect the files that
