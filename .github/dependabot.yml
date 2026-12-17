@@ -16,7 +16,6 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
-      # @livekit/agents pins its @livekit/rtc-node peer, so they must move together.
       livekit:
         patterns: ["@livekit/*"]
       npm:
