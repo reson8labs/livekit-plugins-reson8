@@ -11,7 +11,6 @@ concurrency:
 permissions:
   contents: read
   pull-requests: write
-  actions: read
   id-token: write
 
 jobs:
@@ -26,11 +25,13 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
-            Perform a focused code review of the changes in this PR. You're a senior
-            engineer reviewing for issues that matter — not a style checker.
+            Review the changes in this PR. Report anything that could cause incorrect
+            behavior, a security problem, a broken published package, or untested new
+            behavior, including minor issues. Leave out only pure style and naming
+            preferences.
 
             CI already runs TypeScript checks, Vitest, and package validation.
-            Skip style comments and issues these checks already catch.
+            Skip issues these checks already catch.
             Review only the lines changed in this PR; don't critique pre-existing code.
 
             Focus areas:
@@ -44,13 +45,18 @@ jobs:
 
             Before reporting an issue, verify it by reading the actual file — never guess
             line numbers or comment on files outside the diff. If you can't verify it,
-            don't raise it. Every comment must include a concrete, actionable fix not just
-            a description of the issue.
+            don't raise it. Before making a claim about how LiveKit Agents or another
+            dependency behaves, check it against the version this PR uses. Every comment
+            must include a concrete, actionable fix not just a description of the issue.
+
+            Before posting, read the review comments already on this PR, including inline
+            threads and their replies. Don't raise a point again if it has already been
+            raised, or if a maintainer has answered it or deferred it to a follow-up,
+            unless the relevant code has changed since.
 
             Post inline comments on specific lines, each prefixed critical /
-            suggestion / nit. Follow any conventions in CLAUDE.md. If the PR looks
-            good, post a short 2-3 line approving summary and stop — don't invent
-            nitpicks.
+            suggestion / nit. If you find nothing new to report and no earlier point
+            still needs to be addressed, post a short approving summary and stop.
           claude_args: |
             --max-turns 100
-            --allowedTools "mcp__github_inline_comment__create_inline_comment"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*)"

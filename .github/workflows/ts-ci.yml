@@ -19,6 +19,7 @@ jobs:
   build:
     name: Typecheck, test & build (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -56,9 +57,9 @@ jobs:
           node --input-type=module -e "import * as r from './dist/index.js'; if (!r.STT) throw new Error('ESM entry missing STT')"
           node --input-type=commonjs -e "const r = require('./dist/index.cjs'); if (!r.STT) throw new Error('CJS entry missing STT')"
       - name: Lint published package layout
-        run: npx --yes publint@0.3.24 --strict
+        run: npx --no publint -- --strict
       - name: Check type resolution across module systems
-        run: npx --yes @arethetypeswrong/cli@0.18.5 --pack .
+        run: npx --no attw -- --pack .
       - name: Verify the release and pack the tested build
         if: inputs.release_tag && matrix.node-version == '24'
         env:
