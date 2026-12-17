@@ -20,7 +20,9 @@ server and do not require a Reson8 API key.
 
 Run `npm pack --dry-run` from `ts/` after building to inspect the files that
 will ship. CI checks the ESM and CommonJS entry points, TypeScript declarations
-and package layout on Node.js 22, 24 and 26.
+and package layout on Node.js 22, 24 and 26. It also installs the packed
+package in a clean project and typechecks the example with the oldest LiveKit
+versions allowed by `peerDependencies` and the versions in the lockfile.
 
 ## Pull requests
 

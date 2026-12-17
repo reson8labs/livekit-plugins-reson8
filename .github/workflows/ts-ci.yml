@@ -19,6 +19,7 @@ jobs:
   build:
     name: Typecheck, test & build (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -56,9 +57,9 @@ jobs:
           node --input-type=module -e "import * as r from './dist/index.js'; if (!r.STT) throw new Error('ESM entry missing STT')"
           node --input-type=commonjs -e "const r = require('./dist/index.cjs'); if (!r.STT) throw new Error('CJS entry missing STT')"
       - name: Lint published package layout
-        run: npx --yes publint@0.3.24 --strict
+        run: npx --no publint -- --strict
       - name: Check type resolution across module systems
-        run: npx --yes @arethetypeswrong/cli@0.18.5 --pack .
+        run: npx --no attw -- --pack .
       - name: Verify the release and pack the tested build
         if: inputs.release_tag && matrix.node-version == '24'
         env:
@@ -77,3 +78,75 @@ jobs:
           path: ts/*.tgz
           if-no-files-found: error
           overwrite: true
+
+  livekit:
+    name: Package works with LiveKit (${{ matrix.livekit }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # oldest: the lowest versions package.json's peerDependencies allow.
+        # locked: the versions in package-lock.json, which Dependabot keeps recent.
+        livekit: [oldest, locked]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
+          persist-credentials: false
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build and pack
+        run: |
+          npm run build
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - name: Find the LiveKit versions to test
+        id: versions
+        env:
+          LIVEKIT: ${{ matrix.livekit }}
+        run: |
+          node >> "$GITHUB_OUTPUT" <<'EOF'
+          const { peerDependencies } = require('./package.json');
+          const { packages } = require('./package-lock.json');
+          for (const name of ['agents', 'rtc-node']) {
+            const version =
+              process.env.LIVEKIT === 'oldest'
+                ? peerDependencies[`@livekit/${name}`].replace(/^\D+/, '')
+                : packages[`node_modules/@livekit/${name}`].version;
+            if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Unexpected ${name} version: ${version}`);
+            console.log(`${name}=${version}`);
+          }
+          EOF
+      # The build job already runs these against the locked versions.
+      - name: Typecheck and test against the oldest versions
+        if: matrix.livekit == 'oldest'
+        env:
+          AGENTS: ${{ steps.versions.outputs.agents }}
+          RTC_NODE: ${{ steps.versions.outputs.rtc-node }}
+        run: |
+          npm install --no-save "@livekit/agents@$AGENTS" "@livekit/rtc-node@$RTC_NODE"
+          npm run typecheck
+          npm test
+      - name: Install the packed package in a clean project
+        env:
+          AGENTS: ${{ steps.versions.outputs.agents }}
+          RTC_NODE: ${{ steps.versions.outputs.rtc-node }}
+        run: |
+          mkdir "$RUNNER_TEMP/app"
+          cp examples/voiceAgent.ts "$RUNNER_TEMP/app/"
+          cd "$RUNNER_TEMP/app"
+          echo '{"private": true, "type": "module"}' > package.json
+          npm install "$RUNNER_TEMP"/*.tgz \
+            "@livekit/agents@$AGENTS" "@livekit/rtc-node@$RTC_NODE" "@livekit/agents-plugin-openai@$AGENTS" \
+            dotenv typescript@5 @types/node@24
+          node --input-type=module -e "import { STT } from '@reson8-labs/agents-plugin-reson8'; new STT({ apiKey: 'test' })"
+          node --input-type=commonjs -e "const { STT } = require('@reson8-labs/agents-plugin-reson8'); new STT({ apiKey: 'test' })"
+      - name: Typecheck the example
+        working-directory: ${{ runner.temp }}/app
+        run: npx --no tsc -- --noEmit --strict --skipLibCheck --target es2022 --module nodenext --types node voiceAgent.ts
