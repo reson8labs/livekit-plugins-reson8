@@ -37,9 +37,8 @@ in the PR.
 ## Releases
 
 [Release Please](https://github.com/googleapis/release-please) tracks changes
-under `ts/` on `main`. A `fix` triggers a patch release and a `feat` triggers a
-minor release. Before 1.0, breaking changes also trigger a minor release.
-Leave version bumps to the release PR.
+under `ts/` on `main`. A `fix` triggers a patch release, a `feat` a minor release
+and a breaking change a major release. Leave version bumps to the release PR.
 
 1. Review the generated `ts/CHANGELOG.md` and version updates in
    `ts/package.json`, `ts/package-lock.json`, `ts/src/version.ts` and the
