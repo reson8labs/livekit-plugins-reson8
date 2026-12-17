@@ -5,7 +5,6 @@
     "ts": {
       "release-type": "node",
       "component": "agents-plugin-reson8",
-      "bump-minor-pre-major": true,
       "extra-files": [
         {
           "type": "generic",

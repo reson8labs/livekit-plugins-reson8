@@ -48,6 +48,8 @@ new reson8.STT({ model: 'rumble-2', language: 'nl,en' }); // auto-detect, restri
 
 ## Installation
 
+Requires Node.js 22 or later.
+
 ```bash
 npm install @reson8-labs/agents-plugin-reson8
 # peer dependencies (provided by your agent app):
