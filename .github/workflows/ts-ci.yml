@@ -17,12 +17,12 @@ defaults:
 
 jobs:
   build:
-    name: Type-check, test & build (Node ${{ matrix.node-version }})
+    name: Typecheck, test & build (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        node-version: ["22", "24"]
+        node-version: ["22", "24", "26"]
     steps:
       - uses: actions/checkout@v4.3.1
         with:
@@ -36,7 +36,7 @@ jobs:
           cache-dependency-path: ts/package-lock.json
       - name: Install dependencies
         run: npm ci
-      - name: Type-check
+      - name: Typecheck
         run: npm run typecheck
       - name: Test
         run: npm test
