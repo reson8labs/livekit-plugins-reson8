@@ -78,3 +78,45 @@ jobs:
           path: ts/*.tgz
           if-no-files-found: error
           overwrite: true
+
+  e2e:
+    name: Test E2E
+    # Fork PRs get no secrets.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      livekit:
+        # Keep the version and flags in sync with CONTRIBUTING.md.
+        image: livekit/livekit-server:v1.14.1
+        command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1 --udp-port 7882
+        ports:
+          - 7880:7880
+          - 7881:7881
+          - 7882:7882/udp
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:7880"
+          --health-interval 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run the live voice test
+        run: |
+          : "${RESON8_API_KEY:?RESON8_E2E_API_KEY is required}"
+          npm run test:e2e
+        env:
+          RESON8_API_KEY: ${{ secrets.RESON8_E2E_API_KEY }}

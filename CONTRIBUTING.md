@@ -28,9 +28,10 @@ npm run test:e2e
 docker stop reson8-e2e-livekit
 ```
 
-The [Live voice test workflow](.github/workflows/voice-e2e.yml) runs this daily
-on the oldest and newest LiveKit versions we support. Start it by hand on the
-branch of a LiveKit update before merging.
+[TS CI](.github/workflows/ts-ci.yml) runs **Test E2E** with the versions in
+the pull request's `ts/package-lock.json`. This includes Dependabot updates.
+Fork pull requests skip it. Configure `RESON8_E2E_API_KEY` in both Actions
+and Dependabot secrets.
 
 ## Packaging
 
