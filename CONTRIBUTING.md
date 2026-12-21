@@ -30,8 +30,6 @@ docker stop reson8-e2e-livekit
 
 [TS CI](.github/workflows/ts-ci.yml) runs **Test E2E** with the versions in
 the pull request's `ts/package-lock.json`. This includes Dependabot updates.
-Fork pull requests skip it. Configure `RESON8_E2E_API_KEY` in both Actions
-and Dependabot secrets.
 
 ## Packaging
 
